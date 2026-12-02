@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>時計とカレンダー</title>
+<meta name="theme-color" content="#12332a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* 配置: 左に時計、右に月カレンダー。縦長の画面では上下に積む */
+:root{
+  --bg:#eef0f3; --panel:#ffffff; --panel-2:#f1f3f6; --ink:#1b2430; --muted:#6b7684; --line:#dde2e8;
+  --accent:#1f7a5a; --accent-ink:#ffffff; --sun:#d6403a; --sat:#2f6fd6;
+  --font:"Noto Sans JP","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1319; --panel:#171e27; --panel-2:#1f2832; --ink:#e8edf3; --muted:#8f9bab; --line:#2a3542;
+    --accent:#4fc79b; --accent-ink:#0b1a14; --sun:#ff7a72; --sat:#7db0ff;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1319; --panel:#171e27; --panel-2:#1f2832; --ink:#e8edf3; --muted:#8f9bab; --line:#2a3542;
+  --accent:#4fc79b; --accent-ink:#0b1a14; --sun:#ff7a72; --sat:#7db0ff;
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+.app{min-height:100%;display:grid;grid-template-columns:minmax(300px,5fr) 8fr;gap:16px;padding:16px}
+@media (max-width:760px), (orientation:portrait){
+  .app{grid-template-columns:minmax(0,1fr)}
+}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:16px;min-width:0}
+
+/* 時計 */
+.clock-panel{container-type:inline-size}
+.seg{display:inline-flex;align-self:center;background:var(--panel-2);border-radius:999px;padding:4px;gap:4px}
+.seg button{min-height:44px;padding:0 22px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-weight:500;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.stage{flex:1;display:grid;place-items:center;min-height:240px}
+.analog{width:100%;max-width:520px;max-height:62vh;height:auto;aspect-ratio:1}
+.digital{display:flex;align-items:baseline;justify-content:center;gap:.25em;font-weight:300;font-variant-numeric:tabular-nums;line-height:1}
+.digital .hm{font-size:clamp(56px,21cqw,170px);letter-spacing:.02em}
+.digital .ss{font-size:clamp(28px,9cqw,70px);color:var(--accent);font-weight:400}
+.dateline{text-align:center}
+.dateline .main{font-size:clamp(20px,6cqw,32px);font-weight:500}
+.dateline .sub{margin-top:4px;color:var(--muted);font-size:15px}
+
+/* カレンダー */
+.cal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.nav{display:flex;align-items:center;gap:8px}
+.nav h2{margin:0;font-size:26px;font-weight:700;min-width:6.5em;text-align:center;font-variant-numeric:tabular-nums}
+.nav h2 small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+.icon-btn,.pill-btn{min-width:44px;min-height:44px;border:1px solid var(--line);background:var(--panel-2);border-radius:12px;cursor:pointer}
+.icon-btn{font-size:24px;line-height:1}
+.pill-btn{padding:0 18px;font-weight:500}
+.icon-btn:disabled{opacity:.35;cursor:default}
+.dow,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.dow{text-align:center;font-size:14px;font-weight:500;color:var(--muted)}
+.dow .sun{color:var(--sun)} .dow .sat{color:var(--sat)}
+.grid{flex:1;grid-auto-rows:minmax(64px,1fr);touch-action:pan-y}
+.cell{border:1px solid var(--line);border-radius:12px;padding:6px 8px;display:flex;flex-direction:column;gap:2px;min-width:0;overflow:hidden}
+.cell .num{align-self:flex-start;min-width:30px;height:30px;padding:0 6px;display:grid;place-items:center;border-radius:999px;font-size:18px;font-weight:500;font-variant-numeric:tabular-nums}
+.cell .hname{font-size:12px;line-height:1.25;color:var(--sun);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cell.red{color:var(--sun);background:color-mix(in srgb,var(--sun) 8%,transparent)}
+.cell.blue{color:var(--sat);background:color-mix(in srgb,var(--sat) 8%,transparent)}
+.cell.out{opacity:.38}
+.cell.today{border-color:var(--accent);border-width:2px}
+.cell.today .num{background:var(--accent);color:var(--accent-ink)}
+.hol h3{margin:0 0 8px;font-size:14px;font-weight:500;color:var(--muted)}
+.hol ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.hol li{background:var(--panel-2);border-radius:10px;padding:6px 12px;font-size:14px}
+.hol li b{color:var(--sun);font-weight:500;margin-right:8px;font-variant-numeric:tabular-nums}
+.hol .none{color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<main class="app">
+  <section class="panel clock-panel" aria-label="時計">
+    <div class="seg" role="group" aria-label="時計の表示">
+      <button id="btn-analog" type="button" aria-pressed="true">アナログ</button>
+      <button id="btn-digital" type="button" aria-pressed="false">デジタル</button>
+    </div>
+    <div class="stage">
+      <svg id="analog" class="analog" viewBox="0 0 300 300" role="img" aria-label="アナログ時計">
+        <circle cx="150" cy="150" r="144" fill="var(--panel-2)" stroke="var(--line)" stroke-width="2"/>
+        <g id="ticks"></g>
+        <g id="nums" fill="var(--ink)" font-family="var(--font)" font-size="22" font-weight="500" text-anchor="middle" dominant-baseline="central"></g>
+        <line id="h-hand" x1="150" y1="150" x2="150" y2="90" stroke="var(--ink)" stroke-width="8" stroke-linecap="round"/>
+        <line id="m-hand" x1="150" y1="150" x2="150" y2="56" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/>
+        <line id="s-hand" x1="150" y1="168" x2="150" y2="40" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="150" cy="150" r="7" fill="var(--accent)"/>
+        <circle cx="150" cy="150" r="2.5" fill="var(--panel-2)"/>
+      </svg>
+      <div id="digital" class="digital" hidden role="timer" aria-label="デジタル時計">
+        <span id="hm" class="hm">--:--</span><span id="ss" class="ss">--</span>
+      </div>
+    </div>
+    <div class="dateline">
+      <div id="date-main" class="main"></div>
+      <div id="date-sub" class="sub"></div>
+    </div>
+  </section>
+
+  <section class="panel cal-panel" aria-label="カレンダー">
+    <div class="cal-head">
+      <div class="nav">
+        <button id="prev" class="icon-btn" type="button" aria-label="前の月">‹</button>
+        <h2 id="month-title" aria-live="polite"></h2>
+        <button id="next" class="icon-btn" type="button" aria-label="次の月">›</button>
+      </div>
+      <button id="today-btn" class="pill-btn" type="button">今日</button>
+    </div>
+    <div class="dow" aria-hidden="true">
+      <span class="sun">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="sat">土</span>
+    </div>
+    <div id="grid" class="grid"></div>
+    <div class="hol">
+      <h3>この月の祝日</h3>
+      <ul id="hol-list"></ul>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+'use strict';
+var DOW=['日','月','火','水','木','金','土'];
+var MIN_Y=2007, MAX_Y=2099;
+
+/*HOL-START*/
+function nthMon(y,m,n){var f=new Date(y,m-1,1).getDay();return 1+(1-f+7)%7+7*(n-1);}
+function ymd(y,m,d){var t=new Date(y,m-1,d);return t.getFullYear()*10000+(t.getMonth()+1)*100+t.getDate();}
+var cache={};
+function holidays(y){
+  if(cache[y])return cache[y];
+  var h={};
+  function add(m,d,name){h[ymd(y,m,d)]=name;}
+  var spring=Math.floor(20.8431+0.242194*(y-1980)-Math.floor((y-1980)/4)); // 春分
+  var autumn=Math.floor(23.2488+0.242194*(y-1980)-Math.floor((y-1980)/4)); // 秋分
+  add(1,1,'元日');
+  add(1,nthMon(y,1,2),'成人の日');
+  add(2,11,'建国記念の日');
+  if(y>=2020)add(2,23,'天皇誕生日'); else if(y<=2018)add(12,23,'天皇誕生日');
+  add(3,spring,'春分の日');
+  add(4,29,'昭和の日');
+  if(y===2019)add(5,1,'天皇の即位の日');
+  add(5,3,'憲法記念日');
+  add(5,4,'みどりの日');
+  add(5,5,'こどもの日');
+  if(y===2020)add(7,23,'海の日'); else if(y===2021)add(7,22,'海の日'); else add(7,nthMon(y,7,3),'海の日');
+  if(y===2020)add(8,10,'山の日'); else if(y===2021)add(8,8,'山の日'); else add(8,11,'山の日');
+  add(9,nthMon(y,9,3),'敬老の日');
+  add(9,autumn,'秋分の日');
+  var sports=y>=2020?'スポーツの日':'体育の日';
+  if(y===2020)add(7,24,sports); else if(y===2021)add(7,23,sports); else add(10,nthMon(y,10,2),sports);
+  if(y===2019)add(10,22,'即位礼正殿の儀');
+  add(11,3,'文化の日');
+  add(11,23,'勤労感謝の日');
+  // 振替休日: 祝日が日曜なら、次に祝日でない日
+  Object.keys(h).map(Number).sort(function(a,b){return a-b;}).forEach(function(k){
+    var yy=Math.floor(k/10000), mm=Math.floor(k/100)%100, dd=k%100;
+    if(new Date(yy,mm-1,dd).getDay()===0){
+      var n=1; while(h[ymd(yy,mm,dd+n)])n++;
+      h[ymd(yy,mm,dd+n)]='振替休日';
+    }
+  });
+  // 国民の休日: 前日と翌日が祝日の平日
+  for(var t=new Date(y,0,2);t.getFullYear()===y;t.setDate(t.getDate()+1)){
+    var key=ymd(y,t.getMonth()+1,t.getDate());
+    var prev=ymd(y,t.getMonth()+1,t.getDate()-1), next=ymd(y,t.getMonth()+1,t.getDate()+1);
+    if(!h[key]&&h[prev]&&h[next]&&t.getDay()!==0)h[key]='国民の休日';
+  }
+  cache[y]=h;
+  return h;
+}
+function holidayName(d){
+  return holidays(d.getFullYear())[ymd(d.getFullYear(),d.getMonth()+1,d.getDate())]||null;
+}
+/*HOL-END*/
+
+function $(id){return document.getElementById(id);}
+function pad(n){return n<10?'0'+n:''+n;}
+function eraText(y){var r=y-2018;return y>=2019?'令和'+(r===1?'元':r)+'年':'';}
+
+/* ---- 時計 ---- */
+var SVGNS='http://www.w3.org/2000/svg';
+(function buildFace(){
+  var ticks=$('ticks'), nums=$('nums');
+  for(var i=0;i<60;i++){
+    var major=i%5===0, a=i*6*Math.PI/180;
+    var r1=134, r2=major?120:127;
+    var l=document.createElementNS(SVGNS,'line');
+    l.setAttribute('x1',(150+r1*Math.sin(a)).toFixed(2)); l.setAttribute('y1',(150-r1*Math.cos(a)).toFixed(2));
+    l.setAttribute('x2',(150+r2*Math.sin(a)).toFixed(2)); l.setAttribute('y2',(150-r2*Math.cos(a)).toFixed(2));
+    l.setAttribute('stroke',major?'var(--ink)':'var(--muted)');
+    l.setAttribute('stroke-width',major?3:1.2);
+    l.setAttribute('stroke-linecap','round');
+    ticks.appendChild(l);
+  }
+  for(var n=1;n<=12;n++){
+    var b=n*30*Math.PI/180;
+    var t=document.createElementNS(SVGNS,'text');
+    t.setAttribute('x',(150+98*Math.sin(b)).toFixed(2));
+    t.setAttribute('y',(150-98*Math.cos(b)).toFixed(2));
+    t.textContent=n;
+    nums.appendChild(t);
+  }
+})();
+
+var mode='analog';
+try{ if(localStorage.getItem('clockMode')==='digital')mode='digital'; }catch(e){}
+function applyMode(){
+  var analog=mode==='analog';
+  $('analog').hidden=!analog; $('analog').style.display=analog?'':'none';
+  $('digital').hidden=analog;
+  $('btn-analog').setAttribute('aria-pressed',analog);
+  $('btn-digital').setAttribute('aria-pressed',!analog);
+}
+function setMode(m){
+  mode=m; applyMode();
+  try{ localStorage.setItem('clockMode',m); }catch(e){}
+}
+$('btn-analog').addEventListener('click',function(){setMode('analog');});
+$('btn-digital').addEventListener('click',function(){setMode('digital');});
+
+var now=new Date(), todayKey=0, timer=null, lastMin=-1;
+function renderDate(n){
+  $('date-main').textContent=n.getFullYear()+'年'+(n.getMonth()+1)+'月'+n.getDate()+'日（'+DOW[n.getDay()]+'）';
+  var hn=holidayName(n);
+  $('date-sub').textContent=eraText(n.getFullYear())+(hn?' ・ '+hn:'');
+}
+function tick(){
+  clearTimeout(timer);
+  var n=new Date(); now=n;
+  var h=n.getHours(), mi=n.getMinutes(), s=n.getSeconds();
+  $('h-hand').setAttribute('transform','rotate('+(((h%12)+mi/60+s/3600)*30)+' 150 150)');
+  $('m-hand').setAttribute('transform','rotate('+((mi+s/60)*6)+' 150 150)');
+  $('s-hand').setAttribute('transform','rotate('+(s*6)+' 150 150)');
+  $('hm').textContent=pad(h)+':'+pad(mi);
+  $('ss').textContent=pad(s);
+  if(mi!==lastMin){
+    lastMin=mi;
+    $('analog').setAttribute('aria-label','アナログ時計 '+h+'時'+mi+'分');
+  }
+  var key=ymd(n.getFullYear(),n.getMonth()+1,n.getDate());
+  if(key!==todayKey){ todayKey=key; renderDate(n); renderCal(); }
+  timer=setTimeout(tick,1000-(Date.now()%1000)+5);
+}
+document.addEventListener('visibilitychange',function(){ if(!document.hidden)tick(); });
+
+/* ---- カレンダー ---- */
+var view={y:now.getFullYear(),m:now.getMonth()+1};
+var grid=$('grid');
+function sameDay(a,b){return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate();}
+function clampView(){
+  if(view.y<MIN_Y){view.y=MIN_Y;view.m=1;}
+  if(view.y>MAX_Y){view.y=MAX_Y;view.m=12;}
+}
+function renderCal(){
+  var y=view.y, m=view.m;
+  var title=$('month-title');
+  title.textContent='';
+  title.appendChild(document.createTextNode(y+'年'+m+'月'));
+  var small=document.createElement('small');
+  small.textContent=eraText(y);
+  title.appendChild(small);
+  $('prev').disabled=(y===MIN_Y&&m===1);
+  $('next').disabled=(y===MAX_Y&&m===12);
+
+  var start=1-new Date(y,m-1,1).getDay();
+  var frag=document.createDocumentFragment();
+  for(var i=0;i<42;i++){
+    var d=new Date(y,m-1,start+i);
+    var name=holidayName(d), dow=d.getDay();
+    var cell=document.createElement('div');
+    var cls='cell';
+    if(d.getMonth()!==m-1)cls+=' out';
+    if(name||dow===0)cls+=' red'; else if(dow===6)cls+=' blue';
+    if(sameDay(d,now))cls+=' today';
+    cell.className=cls;
+    var num=document.createElement('span');
+    num.className='num'; num.textContent=d.getDate();
+    cell.appendChild(num);
+    if(name){
+      var hn=document.createElement('span');
+      hn.className='hname'; hn.textContent=name;
+      cell.appendChild(hn);
+    }
+    frag.appendChild(cell);
+  }
+  grid.textContent='';
+  grid.appendChild(frag);
+
+  var list=$('hol-list'); list.textContent='';
+  var last=new Date(y,m,0).getDate(), count=0;
+  for(var day=1;day<=last;day++){
+    var dt=new Date(y,m-1,day), nm=holidayName(dt);
+    if(nm){
+      count++;
+      var li=document.createElement('li');
+      var b=document.createElement('b'); b.textContent=day+'日（'+DOW[dt.getDay()]+'）';
+      li.appendChild(b); li.appendChild(document.createTextNode(nm));
+      list.appendChild(li);
+    }
+  }
+  if(!count){
+    var none=document.createElement('li');
+    none.className='none'; none.style.background='none'; none.style.padding='0';
+    none.textContent='この月に祝日はありません';
+    list.appendChild(none);
+  }
+}
+function move(delta){
+  view.m+=delta;
+  if(view.m<1){view.m=12;view.y--;}
+  if(view.m>12){view.m=1;view.y++;}
+  clampView(); renderCal();
+}
+$('prev').addEventListener('click',function(){move(-1);});
+$('next').addEventListener('click',function(){move(1);});
+$('today-btn').addEventListener('click',function(){view={y:now.getFullYear(),m:now.getMonth()+1};renderCal();});
+document.addEventListener('keydown',function(e){
+  if(e.key==='ArrowLeft')move(-1);
+  if(e.key==='ArrowRight')move(1);
+});
+var tx=0, ty=0;
+grid.addEventListener('touchstart',function(e){var t=e.changedTouches[0];tx=t.clientX;ty=t.clientY;},{passive:true});
+grid.addEventListener('touchend',function(e){
+  var t=e.changedTouches[0], dx=t.clientX-tx, dy=t.clientY-ty;
+  if(Math.abs(dx)>70&&Math.abs(dy)<50)move(dx<0?1:-1);
+},{passive:true});
+
+applyMode();
+tick();
+})();
+if('serviceWorker' in navigator){
+  window.addEventListener('load',function(){
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  });
+}
+</script>
+</body>
+</html>
